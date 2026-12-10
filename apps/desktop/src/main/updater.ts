@@ -19,14 +19,29 @@ autoUpdater.autoInstallOnAppQuit = false;
 const UPDATES_DISABLED_MESSAGE =
   "Updates are disabled in this fork review build. Replace the application manually with a newer reviewed build.";
 
-export function setupAutoUpdater(_getWindows: () => BrowserWindow[]): void {
+const IDLE: UpdaterDownloadState = { status: "idle" };
+
+// Same shape as upstream's controller so the app menu and tray keep working.
+export interface AutoUpdaterController {
+  checkForUpdates: () => Promise<ManualUpdateCheckResult>;
+  installUpdate: () => Promise<void>;
+  getDownloadState: () => UpdaterDownloadState;
+}
+
+function disabledCheck(): ManualUpdateCheckResult {
+  return { ok: false, error: UPDATES_DISABLED_MESSAGE, reason: "unavailable" };
+}
+
+export function setupAutoUpdater(
+  _getWindows: () => readonly BrowserWindow[],
+): AutoUpdaterController {
   const preferencesFilePath = updaterPreferencesPath(app.getPath("userData"));
 
   // Keep the IPC contract for existing renderer bundles without registering
   // update listeners, choosing an upstream feed, or scheduling any checks.
   ipcMain.handle(
     "updater:get-download-state",
-    (): UpdaterDownloadState => ({ status: "idle" }),
+    (): UpdaterDownloadState => IDLE,
   );
   ipcMain.handle("updater:download", () => {
     throw new Error(UPDATES_DISABLED_MESSAGE);
@@ -48,9 +63,13 @@ export function setupAutoUpdater(_getWindows: () => BrowserWindow[]): void {
       return preferences;
     },
   );
-  ipcMain.handle("updater:check", (): ManualUpdateCheckResult => ({
-    ok: false,
-    error: UPDATES_DISABLED_MESSAGE,
-    reason: "unavailable",
-  }));
+  ipcMain.handle("updater:check", disabledCheck);
+
+  return {
+    checkForUpdates: async () => disabledCheck(),
+    installUpdate: async () => {
+      throw new Error(UPDATES_DISABLED_MESSAGE);
+    },
+    getDownloadState: () => IDLE,
+  };
 }
