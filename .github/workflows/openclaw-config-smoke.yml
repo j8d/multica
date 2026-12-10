@@ -1,9 +1,9 @@
 name: OpenClaw config compatibility smoke
 
+# j8d fork: no scheduled runs (GitHub-hosted macOS capacity and upstream drift
+# made nightly runs noise). Start one by hand with workflow_dispatch.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "17 6 * * 1"
 
 permissions:
   contents: read

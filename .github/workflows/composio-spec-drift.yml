@@ -7,10 +7,10 @@ name: Composio spec drift
 # diff and the test results in the job summary, when it no longer matches.
 # Deliberately not part of ci.yml: an outage at Composio must not block merges.
 
+# j8d fork: no scheduled runs (GitHub-hosted macOS capacity and upstream drift
+# made nightly runs noise). Start one by hand with workflow_dispatch.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "41 3 * * *"
 
 permissions:
   contents: read
