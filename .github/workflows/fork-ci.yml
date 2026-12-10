@@ -1,0 +1,66 @@
+name: Fork CI
+
+# j8d fork only. Upstream (multica-ai/multica) runs the full suite on its own
+# code, so this fork turns off upstream's CI workflows (Actions > the workflow
+# > "..." > Disable workflow: CI, Mobile Verify, Migration numbers, Composio
+# spec drift, OpenClaw config compatibility smoke) and tests only what the
+# fork changes. Linux only: no macOS or Windows runners.
+#
+# To run upstream's full suite before a big upgrade, re-enable "CI" and start
+# it by hand (Run workflow), then disable it again.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go (daemon, Composio)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "~1.27.4"
+          check-latest: true
+          cache-dependency-path: server/go.sum
+      # The fork's agent-discovery change lives in internal/daemon.
+      - name: Test
+        working-directory: server
+        run: go test -count=1 ./internal/daemon/ ./pkg/composio/... ./internal/integrations/composio/...
+
+  node:
+    name: Desktop, installer, Composio fake
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      # Desktop holds the fork's disabled updater and review-build packaging.
+      - name: Desktop typecheck
+        run: pnpm --filter @multica/desktop typecheck
+      - name: Desktop tests
+        run: pnpm --filter @multica/desktop test
+      - name: Desktop CLI bundling test
+        run: node --test apps/desktop/scripts/bundle-cli.node-test.mjs
+      - name: macOS review installer test
+        run: bash scripts/install-macos-review.test.sh
+      - name: Composio fake test
+        run: node --test scripts/fake-composio.test.mjs
